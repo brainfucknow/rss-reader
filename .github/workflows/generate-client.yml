@@ -9,17 +9,11 @@ on:
 jobs:
   generate-client:
     permissions:
-      contents: write
+      contents: read
     runs-on: ubuntu-latest
     steps:
-    # For PRs from forks
     - uses: actions/checkout@v6
-    # For PRs from the same repo
-    - uses: actions/checkout@v6
-      if: ( github.event_name != 'pull_request' || github.secret_source == 'Actions' )
-      with:
-        ref: ${{ github.head_ref }}
-        token: ${{ secrets.FULL_STACK_FASTAPI_TEMPLATE_REPO_TOKEN }}
+    - run: cp .env.example .env
     - uses: actions/setup-node@v6
       with:
         node-version: lts/*
@@ -42,19 +36,7 @@ jobs:
         SECRET_KEY: just-for-generating-client
         POSTGRES_PASSWORD: just-for-generating-client
         FIRST_SUPERUSER_PASSWORD: just-for-generating-client
-    - name: Add changes to git
+    - name: Check generated client is up to date
       run: |
-        git config --local user.email "github-actions@github.com"
-        git config --local user.name "github-actions"
         git add frontend/src/client
-    # Same repo PRs
-    - name: Push changes
-      if: ( github.event_name != 'pull_request' || github.secret_source == 'Actions' )
-      run: |
-        git diff --staged --quiet || git commit -m "✨ Autogenerate frontend client"
-        git push
-    # Fork PRs
-    - name: Check changes
-      if: ( github.event_name == 'pull_request' && github.secret_source != 'Actions' )
-      run: |
-        git diff --staged --quiet || (echo "Changes detected in generated client, run scripts/generate-client.sh and commit the changes" && exit 1)
+        git diff --staged --quiet || (git diff --staged --stat && echo "Generated client is out of date: run 'npm run generate-client' and commit the changes" && exit 1)

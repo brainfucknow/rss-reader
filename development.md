@@ -132,6 +132,8 @@ Depending on your workflow, you could want to exclude it from Git, for example i
 
 One way to do it could be to add each environment variable to your CI/CD system, and updating the `docker-compose.yml` file to read that specific env var instead of reading the `.env` file.
 
+This repository ignores `.env` and commits `.env.example`, which holds placeholder values only. For a fresh clone, run `cp .env.example .env` and edit it. The CI workflows copy `.env.example` to `.env` before running Docker Compose or the backend.
+
 ## Pre-commits and code linting
 
 we are using a tool called [prek](https://prek.j178.dev/) (modern alternative to [Pre-commit](https://pre-commit.com/)) for code linting and formatting.
