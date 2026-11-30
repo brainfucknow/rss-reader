@@ -44,7 +44,7 @@ esac
 # Direct pushes to common protected branches. Repository rulesets must cover the
 # real default branch if it uses another name.
 if printf '%s' "$CMD" | grep -qE '(^|[;&|[:space:]])git[[:space:]]+push'; then
-  if printf '%s' "$CMD" | grep -qE 'push([^;&|]*[[:space:]])(\+?refs/heads/|\+?HEAD:(refs/heads/)?)?(main|master|develop|production)([[:space:]]|$)'; then
+  if printf '%s' "$CMD" | grep -qE 'push([^;&|]*[[:space:]])(\+?refs/heads/|\+?HEAD:(refs/heads/)?)?\+?(main|master|develop|production)(:([[:alnum:]/._-]+))?([[:space:]]|$)'; then
     block "push to a protected branch"
   fi
   current_branch="$(git branch --show-current 2>/dev/null || true)"

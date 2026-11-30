@@ -19,6 +19,7 @@
       "Edit(AGENTS.md)",
       "Edit(.claude/scripts/gates.sh)",
       "Edit(.claude/settings.json)",
+      "Edit(.claude/hooks/block-merge.sh)",
       "Edit(.codex/hooks.json)"
     ]
   },
