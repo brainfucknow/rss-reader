@@ -9,12 +9,14 @@ __pycache__/
 # Distribution / packaging
 .Python
 build/
+!backend/app/email-templates/build/
 develop-eggs/
 dist/
 downloads/
 eggs/
 .eggs/
 lib/
+!frontend/src/lib/
 lib64/
 parts/
 sdist/
