@@ -5,7 +5,7 @@ started_at: 2026-12-01T20:25:00Z
 finished_at: 2026-12-01T20:45:00Z
 status: succeeded
 issue: none
-pull_request: none
+pull_request: 54
 gate_level: full
 gate_status: GREEN
 verifier: accepted-with-reservations
