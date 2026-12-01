@@ -41,3 +41,21 @@ This was an interactive run, not a queue item. Three Dependabot PRs merged on
   `.github/workflows/**` (load-bearing) and needs the human's go-ahead.
 - **Dependabot will propose bcrypt 5 again.** Consider an `ignore` entry in
   `.github/dependabot.yml` until passlib is replaced.
+
+## Extension (same session, human-approved)
+
+The first CI run on #54 showed more breakage from that day's merges. With the human's go-ahead, these were added to the same PR:
+
+- `d1a67b0`: the backend image goes back to `python:3.10`. #3's 3.15 has no psycopg-binary 3.2.2 wheel, so the image didn't build.
+- `ed6ed93`: the ruff pre-commit hooks run `uv run --project backend`, and the flag ruff 0.6.7 doesn't support is dropped. This bug was hidden until a PR touched `.py` files.
+- `8b4aa9c` and `c3c891e`: Postgres 17 to 18 upgrade steps in `development.md`. The human kept #1.
+
+Verifier passes:
+
+1. `e973471`..`9fbeb9d`: accepted with reservations.
+2. `d1a67b0`..`8b4aa9c`: rejected. The Postgres steps expanded `$POSTGRES_USER` on the host and produced an empty dump.
+3. `c3c891e`: accepted, after the procedure was run end to end on a throwaway compose project.
+
+Gates: `FACTORY_GATES: level=full status=GREEN passed=5 failed=0 failing=none skipped=none misconfigured=none`.
+
+CI on #54 at `c3c891e`: every check passed, including all four Playwright shards and pre-commit.
