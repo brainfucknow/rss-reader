@@ -32,12 +32,12 @@ user-visible feature, so none is `ready-to-implement`.
 
 | Disposition | Count | Issues |
 |---|---|---|
-| `ready-to-spec` | 15 | #28, #29, #30, #32, #33, #35, #36, #37, #38, #40, #41, #42, #43, #44, #45 |
+| `ready-to-spec` | 14 | #29, #30, #32, #33, #35, #36, #37, #38, #40, #41, #42, #43, #44, #45 |
 | `needs-info` | 4 | #31, #34, #39, #46 |
 | `ready-to-implement` | 0 | |
-| `wait-to-implement` | 0 | |
+| `wait-to-implement` | 5 | #28 and its slices #48, #49, #50, #51 |
 
-**Suggested order.** #28 is the only item with no dependencies. Spec it first. In parallel,
+**Suggested order.** #28 has been specced (all four gates approved 2026-12-01) and split into slices #48 to #51. #48 (S0, the migration) is implemented interactively with a human. In parallel,
 answer the question on #31 (background job runner), which is on the critical path and also
 unblocks #39 and #46. #29's decisions (feedparser, strict fetch policy) were made on 2026-12-01. After
 that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
@@ -48,17 +48,74 @@ that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
 ---
 
 ## FQ-28: RSS-01 — Store feeds, subscriptions, articles, and reader state
-- disposition: ready-to-spec
+- disposition: wait-to-implement
 - source: https://github.com/brainfucknow/rss-reader/issues/28
 - last_triaged: 2026-12-01
 - repro: not-attempted (feature request, nothing to reproduce)
-- files_expected: backend/app/models.py, backend/app/crud.py, backend/app/alembic/versions/<new>.py, backend/tests/crud/test_feeds.py
+- files_expected: see the slice issues
 - load_bearing: true
 - gate_level: deep
-- done_when: The new migration upgrades and downgrades cleanly on an empty database. Tests show that (a) a second subscribe by the same account to the same feed URL creates no second row, (b) ingesting the same entry twice yields one article row with the same ID, and (c) account B gets 404 when reading or changing account A's subscription or reader state.
+- done_when: Slices #48 (S0), #49 (S1), #50 (S2) and #51 (S3) are all merged.
 - confidence: medium
-- blocked_by: none
-- notes: Root of the whole backlog: every other item depends on it. Spec decides feed identity (URL normalisation and redirects), article identity within a feed, and the shape of per-account state. Touches backend/app/alembic/**.
+- blocked_by: #48, #49, #50, #51
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-28/docs/factory/specs/FQ-28 (all four gates approved 2026-12-01)
+- notes: Umbrella issue; the work happens in the slices. Articles are stored per reader for privacy; a per-feed lock serialises subscribe and poll.
+
+## FQ-48: FQ-28 S0: Feed, subscription and article schema, with a tracer path
+- disposition: wait-to-implement
+- source: https://github.com/brainfucknow/rss-reader/issues/48
+- last_triaged: 2026-12-01
+- repro: not-attempted (spec slice)
+- files_expected: backend/app/models.py, backend/app/alembic/versions/<rev>_add_feed_subscription_article.py, backend/app/feeds/__init__.py, backend/app/feeds/pgtypes.py, backend/app/feeds/store.py, backend/scripts/check-migrations.sh, backend/tests/feeds/__init__.py, backend/tests/feeds/test_schema.py, backend/tests/feeds/test_store.py, backend/tests/utils/feeds.py
+- load_bearing: true
+- gate_level: deep
+- done_when: bash backend/scripts/check-migrations.sh exits 0, and the PR body shows the upgrade, downgrade, upgrade round trip and `alembic check` reporting no new operations. test_schema.py passes (server defaults, feed-delete RESTRICT, bulk user delete cascading, (id, user_id) unique constraints). test_tracer_subscribe_ingest_read passes. The existing 55 backend tests pass unchanged. gates.sh deep is GREEN.
+- confidence: medium
+- blocked_by: interactive implementation with the human (charter: load-bearing alembic/** may not be modified unattended)
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-28/docs/factory/specs/FQ-28/04-slices.md
+- notes: The whole schema ships here as one migration. store.py is a stand-in: normalisation is strip() only, lock_feed is a no-op, no in-batch de-duplication. Settle the xid8 question first, and fall back to bigint if `alembic check` is noisy. Record which one in the PR.
+
+## FQ-49: FQ-28 S1: Normalise feed URLs
+- disposition: wait-to-implement
+- source: https://github.com/brainfucknow/rss-reader/issues/49
+- last_triaged: 2026-12-01
+- repro: not-attempted (spec slice)
+- files_expected: backend/app/feeds/urls.py, backend/app/feeds/store.py, backend/tests/feeds/test_urls.py, backend/tests/feeds/test_store.py
+- load_bearing: false
+- gate_level: full
+- done_when: In test_urls.py, test_normalize_table (including percent-escape upper-casing and IDNA rows), test_normalize_idempotent and test_rejects pass. test_get_or_create_feed_same_row passes: two spellings give one row. gates.sh full is GREEN.
+- confidence: high
+- blocked_by: #48 (S0)
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-28/docs/factory/specs/FQ-28/04-slices.md
+- notes: Rules are in 02-architecture.md under 'Feed identity', plus upper-casing of percent-escapes (gate 3). They're frozen once data exists, so treat the test table as the spec.
+
+## FQ-50: FQ-28 S2: Idempotent store operations and account scoping
+- disposition: wait-to-implement
+- source: https://github.com/brainfucknow/rss-reader/issues/50
+- last_triaged: 2026-12-01
+- repro: not-attempted (spec slice)
+- files_expected: backend/app/feeds/store.py, backend/tests/feeds/test_store.py
+- load_bearing: false
+- gate_level: full
+- done_when: Every test_store.py test listed in 03-design.md passes, including test_ingest_duplicate_keys_in_batch, test_set_state_other_account, test_unsubscribe_keeps_articles, test_refollow_restores_marks and test_new_subscriber_sees_no_prior_history. gates.sh full is GREEN.
+- confidence: high
+- blocked_by: #48 (S0)
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-28/docs/factory/specs/FQ-28/04-slices.md
+- notes: Shares store.py with #49 (S1), so whichever merges second rebases. Store functions never commit; the caller owns the transaction.
+
+## FQ-51: FQ-28 S3: Per-feed lock serialising subscribe and poll
+- disposition: wait-to-implement
+- source: https://github.com/brainfucknow/rss-reader/issues/51
+- last_triaged: 2026-12-01
+- repro: not-attempted (spec slice)
+- files_expected: backend/app/feeds/store.py, backend/tests/feeds/test_concurrency.py
+- load_bearing: false
+- gate_level: full
+- done_when: test_poll_lock_blocks_subscribe, test_ingest_takes_lock, test_concurrent_ingest_same_entries and test_snapshot_cutoff_excludes_uncommitted pass with real connections, never mocks. gates.sh full is GREEN.
+- confidence: medium
+- blocked_by: #50 (S2)
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-28/docs/factory/specs/FQ-28/04-slices.md
+- notes: Use lock_timeout in two-connection tests, never sleeps. subscribe, ingest and unsubscribe take lock_feed themselves; it is re-entrant (gate 3).
 
 ## FQ-29: RSS-02 — Fetch and parse public RSS and Atom feeds
 - disposition: ready-to-spec
