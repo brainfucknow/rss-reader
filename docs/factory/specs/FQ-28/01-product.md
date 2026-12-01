@@ -69,6 +69,10 @@ directly or through another item.
 
 1. **First follow: everything stored for the site starts unread.** A reader who follows a
    site with 30 stored articles sees 30 unread. A large day-one count is accepted.
+   *Clarified at gate 2 (human decision C, 2026-12-01):* articles are stored per reader,
+   so "stored" means what the site publishes when the reader follows it. A reader never
+   sees history that someone else's subscription collected. This keeps the privacy promise
+   whole.
 2. **Retention: keep everything for now.** No articles are deleted. Revisit when storage or
    the speed of the article list becomes a problem.
 3. **Unfollow, then follow again: old read marks come back.** Read marks stay with the
