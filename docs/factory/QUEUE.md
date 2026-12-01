@@ -1,3 +1,29 @@
+# Factory queue snapshot
+
+The operational queue lives in GitHub issue labels. This file is a reviewable snapshot
+written by `factory-triage` and reported by `/factory`; implementation routines query
+GitHub directly.
+
+An unmerged update to this file must never block a later routine from seeing work. Durable
+run evidence lives in one file per run under `docs/factory/runs/`.
+
+**Dispositions**
+
+| Disposition | Next stage |
+|---|---|
+| `ready-to-implement` | factory-implement picks it up |
+| `ready-to-spec` | human runs factory-spec |
+| `needs-info` | parked, question is on the issue |
+| `wait-to-implement` | parked, blocker named below |
+| `awaiting-review` | PR open, human owns it |
+| `done` | merged by a human |
+
+The corresponding live labels use the `factory:` prefix, for example
+`factory:ready-to-implement` and `factory:awaiting-review`. The live issue also carries a
+`factory-handoff:v1` comment with the fields needed by implementation.
+
+---
+
 
 ## Snapshot 2026-12-01 (run 2026-12-01T183634Z-triage-none)
 
@@ -6,14 +32,14 @@ user-visible feature, so none is `ready-to-implement`.
 
 | Disposition | Count | Issues |
 |---|---|---|
-| `ready-to-spec` | 14 | #28, #30, #32, #33, #35, #36, #37, #38, #40, #41, #42, #43, #44, #45 |
-| `needs-info` | 5 | #29, #31, #34, #39, #46 |
+| `ready-to-spec` | 15 | #28, #29, #30, #32, #33, #35, #36, #37, #38, #40, #41, #42, #43, #44, #45 |
+| `needs-info` | 4 | #31, #34, #39, #46 |
 | `ready-to-implement` | 0 | |
 | `wait-to-implement` | 0 | |
 
 **Suggested order.** #28 is the only item with no dependencies. Spec it first. In parallel,
-answer the questions on #29 (feed parser, safe XML and fetch policy) and #31 (background job
-runner). Both sit on the critical path, and #31's answer also unblocks #39 and #46. After
+answer the question on #31 (background job runner), which is on the critical path and also
+unblocks #39 and #46. #29's decisions (feedparser, strict fetch policy) were made on 2026-12-01. After
 that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
 
 `ready-to-spec` items that depend on unmerged work record what blocks them in
@@ -35,18 +61,18 @@ that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
 - notes: Root of the whole backlog: every other item depends on it. Spec decides feed identity (URL normalisation and redirects), article identity within a feed, and the shape of per-account state. Touches backend/app/alembic/**.
 
 ## FQ-29: RSS-02 — Fetch and parse public RSS and Atom feeds
-- disposition: needs-info
+- disposition: ready-to-spec
 - source: https://github.com/brainfucknow/rss-reader/issues/29
 - last_triaged: 2026-12-01
 - repro: not-attempted (feature request, nothing to reproduce)
 - files_expected: backend/app/feeds/fetch.py, backend/app/feeds/parse.py, backend/tests/feeds/fixtures/*, backend/tests/feeds/test_parse.py, backend/tests/feeds/test_fetch.py, backend/pyproject.toml, backend/uv.lock
 - load_bearing: false
 - gate_level: full
-- done_when: Fixture tests parse RSS 2.0 and Atom into the common record. Replaying the fixtures gives identical article IDs. An XXE fixture is rejected. URLs that resolve or redirect to loopback, private or link-local addresses are refused. Oversized and slow responses are aborted. Invalid XML, unreachable URLs and unsupported formats each return their own error code in {code, message, details?}.
+- done_when: Fixture tests parse RSS 2.0 and Atom with feedparser into the common record. Replaying the fixtures gives identical article IDs. An XXE / external-entity fixture does not resolve the entity. Tests refuse a URL on a non-80/443 port, and a URL resolving or redirecting to 127.0.0.1, 10.0.0.0/8, 169.254.169.254, 100.64.0.0/10 and ::1. A sixth redirect, a response over 5 MB and a response slower than 10 s are each aborted. Invalid XML, unreachable URLs and unsupported formats each return their own error code in {code, message, details?}.
 - confidence: medium
 - blocked_by: #28
-- question: Dependency and security choices, which the charter keeps for a human: (1) which libraries for feed parsing and safe XML (for example feedparser with defusedxml, or defusedxml over the standard library), and (2) the outbound-fetch policy: which address ranges to block after DNS resolution and on every redirect, plus the size and time limits.
-- notes: On the critical path: #30, #31 and #38 wait on it, so answering the question early unblocks the most.
+- decisions: Human decisions (2026-12-01): parse with feedparser. Fetch with our own httpx client and pass the bytes to feedparser.parse(); never let feedparser fetch URLs itself. Fetch policy: http/https only, ports 80 and 443 only; after DNS resolution, refuse loopback, private, link-local, CGNAT (100.64.0.0/10), multicast and reserved IPv4 and IPv6 addresses, and re-check on every redirect (at most 5); 10 s timeout; 5 MB body cap.
+- notes: On the critical path: #30, #31 and #38 wait on it. If feedparser turns out to expand external entities, harden the XML step (for example with defusedxml); spec can decide that without another question. #38 reuses this fetch policy.
 
 ## FQ-30: RSS-03 — Add and remove subscriptions by feed URL
 - disposition: ready-to-spec
