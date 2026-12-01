@@ -217,8 +217,8 @@ that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
 - gate_level: deep
 - done_when: Export, then import into a fresh account; the test asserts the same subscription URLs and folder membership.
 - confidence: high
-- blocked_by: #30, #32
-- notes: The round-trip check needs #39. Until then, test the export against an OPML fixture.
+- blocked_by: #30, #32, #39
+- notes: The round-trip check needs the importer from #39, which is needs-info (job mechanism). That's why #39 is a blocker.
 
 ## FQ-41: RSS-14 — Search articles within the reader's library
 - disposition: ready-to-spec
@@ -289,12 +289,12 @@ that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
 - source: https://github.com/brainfucknow/rss-reader/issues/46
 - last_triaged: 2026-12-01
 - repro: not-attempted (feature request, nothing to reproduce)
-- files_expected: backend/app/api/routes/digests.py, backend/app/digests/*, backend/app/models.py, backend/app/alembic/versions/<new>.py, backend/app/email-templates/src/digest.mjml, backend/tests/digests/*
+- files_expected: backend/app/api/routes/digests.py, backend/app/digests/*, backend/app/models.py, backend/app/alembic/versions/<new>.py, backend/app/email-templates/src/digest.mjml, backend/app/email-templates/build/digest.html, backend/tests/digests/*
 - load_bearing: true
 - gate_level: deep
 - done_when: Tests: a scheduled occurrence sends at most once, even when retried; schedules respect the configured time zone, including across a DST change; a paused digest sends nothing; each item links to the original article URL when one is available.
 - confidence: low
 - blocked_by: #32, #33, #36, #31 (scheduler)
 - question: Architecture decision: scheduled sends need the scheduler or job runner from #31, which doesn't exist yet. Also confirm that digests go out over the existing SMTP settings (SMTP_* in .env), or name a different delivery service.
-- notes: Adds a new MJML email template, compiled into email-templates/build (now tracked in git).
+- notes: Adds an MJML email template. The compiled build/digest.html is what the app loads at runtime (backend/app/utils.py), so it must be committed too.
 
