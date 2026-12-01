@@ -297,4 +297,3 @@ that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
 - blocked_by: #32, #33, #36, #31 (scheduler)
 - question: Architecture decision: scheduled sends need the scheduler or job runner from #31, which doesn't exist yet. Also confirm that digests go out over the existing SMTP settings (SMTP_* in .env), or name a different delivery service.
 - notes: Adds an MJML email template. The compiled build/digest.html is what the app loads at runtime (backend/app/utils.py), so it must be committed too.
-

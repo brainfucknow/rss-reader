@@ -33,4 +33,3 @@ include secrets, full transcripts, or copied issue bodies. Link to those systems
 These records support simple measurements without a separate service: queue age, gate
 failure rate, verifier rejection rate, time to review, and escaped defects linked back to a
 run or pull request.
-
