@@ -1,41 +1,274 @@
-# Factory queue snapshot
 
-The operational queue lives in GitHub issue labels. This file is a reviewable snapshot
-written by `factory-triage` and reported by `/factory`; implementation routines query
-GitHub directly.
+## Snapshot 2026-12-01 (run 2026-12-01T183634Z-triage-none)
 
-An unmerged update to this file must never block a later routine from seeing work. Durable
-run evidence lives in one file per run under `docs/factory/runs/`.
+19 open issues, all from the RSS reader backlog (RSS-01 to RSS-19). Every issue adds a
+user-visible feature, so none is `ready-to-implement`.
 
-**Dispositions**
+| Disposition | Count | Issues |
+|---|---|---|
+| `ready-to-spec` | 14 | #28, #30, #32, #33, #35, #36, #37, #38, #40, #41, #42, #43, #44, #45 |
+| `needs-info` | 5 | #29, #31, #34, #39, #46 |
+| `ready-to-implement` | 0 | |
+| `wait-to-implement` | 0 | |
 
-| Disposition | Next stage |
-|---|---|
-| `ready-to-implement` | factory-implement picks it up |
-| `ready-to-spec` | human runs factory-spec |
-| `needs-info` | parked, question is on the issue |
-| `wait-to-implement` | parked, blocker named below |
-| `awaiting-review` | PR open, human owns it |
-| `done` | merged by a human |
+**Suggested order.** #28 is the only item with no dependencies. Spec it first. In parallel,
+answer the questions on #29 (feed parser, safe XML and fetch policy) and #31 (background job
+runner). Both sit on the critical path, and #31's answer also unblocks #39 and #46. After
+that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
 
-The corresponding live labels use the `factory:` prefix, for example
-`factory:ready-to-implement` and `factory:awaiting-review`. The live issue also carries a
-`factory-handoff:v1` comment with the fields needed by implementation.
+`ready-to-spec` items that depend on unmerged work record what blocks them in
+`blocked_by`. Spec them in dependency order. See the charter gaps in the run record.
 
 ---
 
-## Example entry (delete this)
-
-## FQ-142: Expired tokens return 500 instead of 401
-- disposition: ready-to-implement
-- source: https://github.com/owner/repo/issues/142
-- last_triaged: 2026-08-16
-- repro: confirmed
-- files_expected: src/auth/verify.ts, src/auth/verify.test.ts
+## FQ-28: RSS-01 — Store feeds, subscriptions, articles, and reader state
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/28
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/models.py, backend/app/crud.py, backend/app/alembic/versions/<new>.py, backend/tests/crud/test_feeds.py
 - load_bearing: true
 - gate_level: deep
-- done_when: `verify.test.ts` has a case for an expired token asserting a 401 response, it fails on `main`, and it passes after the change
-- confidence: high
-- notes: `src/auth/**` is load-bearing, so this cannot be auto-implemented despite being simple. Route through factory-spec or implement with a forced human read.
+- done_when: The new migration upgrades and downgrades cleanly on an empty database. Tests show that (a) a second subscribe by the same account to the same feed URL creates no second row, (b) ingesting the same entry twice yields one article row with the same ID, and (c) account B gets 404 when reading or changing account A's subscription or reader state.
+- confidence: medium
+- blocked_by: none
+- notes: Root of the whole backlog: every other item depends on it. Spec decides feed identity (URL normalisation and redirects), article identity within a feed, and the shape of per-account state. Touches backend/app/alembic/**.
 
----
+## FQ-29: RSS-02 — Fetch and parse public RSS and Atom feeds
+- disposition: needs-info
+- source: https://github.com/brainfucknow/rss-reader/issues/29
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/feeds/fetch.py, backend/app/feeds/parse.py, backend/tests/feeds/fixtures/*, backend/tests/feeds/test_parse.py, backend/tests/feeds/test_fetch.py, backend/pyproject.toml, backend/uv.lock
+- load_bearing: false
+- gate_level: full
+- done_when: Fixture tests parse RSS 2.0 and Atom into the common record. Replaying the fixtures gives identical article IDs. An XXE fixture is rejected. URLs that resolve or redirect to loopback, private or link-local addresses are refused. Oversized and slow responses are aborted. Invalid XML, unreachable URLs and unsupported formats each return their own error code in {code, message, details?}.
+- confidence: medium
+- blocked_by: #28
+- question: Dependency and security choices, which the charter keeps for a human: (1) which libraries for feed parsing and safe XML (for example feedparser with defusedxml, or defusedxml over the standard library), and (2) the outbound-fetch policy: which address ranges to block after DNS resolution and on every redirect, plus the size and time limits.
+- notes: On the critical path: #30, #31 and #38 wait on it, so answering the question early unblocks the most.
+
+## FQ-30: RSS-03 — Add and remove subscriptions by feed URL
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/30
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/subscriptions.py, backend/app/crud.py, backend/tests/api/routes/test_subscriptions.py, frontend/src/client/**, frontend/src/components/Sidebar/*, frontend/tests/subscriptions.spec.ts
+- load_bearing: true
+- gate_level: deep
+- done_when: API tests: POST a new feed URL returns 201; posting the same URL again, or a URL that redirects to a known feed, returns 200 with the same ID; invalid, unreachable and unsupported URLs return 422 with the #29 error code and create no row; DELETE removes the subscription from the list. A Playwright test adds a feed and sees it in the sidebar.
+- confidence: medium
+- blocked_by: #28, #29
+- notes: The 'saved articles survive unfollow' requirement can only be tested once #36 exists. Spec should decide whether that check lives here or in #36.
+
+## FQ-31: RSS-04 — Poll subscribed feeds and show feed health
+- disposition: needs-info
+- source: https://github.com/brainfucknow/rss-reader/issues/31
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/feeds/poller.py, backend/app/models.py, backend/app/alembic/versions/<new>.py, docker-compose.yml, backend/tests/feeds/test_poller.py
+- load_bearing: true
+- gate_level: deep
+- done_when: Tests: a 304 response or an unchanged body writes no new rows; two concurrent or retried poll jobs over the same entries insert each entry exactly once; failures set status=failing and back off; the next success resets status=ok and lastSuccessfulRefreshAt. GET /subscriptions exposes only those two fields.
+- confidence: low
+- blocked_by: #29, #30
+- question: Architecture decision: the backend has no background job runner or scheduler. How should polling run? Options include a separate worker container with a queue (arq or Celery plus Redis), an in-process scheduler in the backend container (APScheduler), or an external cron calling an internal endpoint. Also the poll interval and backoff policy. #39 and #46 depend on the same answer.
+- notes: Probably adds a service to docker-compose and a new dependency.
+
+## FQ-32: RSS-05 — Organize subscriptions in folders
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/32
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/folders.py, backend/app/models.py, backend/app/alembic/versions/<new>.py, backend/tests/api/routes/test_folders.py, frontend/src/client/**, frontend/src/components/Sidebar/*
+- load_bearing: true
+- gate_level: deep
+- done_when: API tests create and rename a folder, move a subscription in and back to the top level (folderId null), and delete a folder: its subscriptions move to the top level and their articles' read and saved state is unchanged. A Playwright test checks that the sidebar grouping survives a reload.
+- confidence: high
+- blocked_by: #30
+- notes: Folders are flat: one folder per subscription, as the backlog assumes.
+
+## FQ-33: RSS-06 — List articles across all feeds, a folder, or one feed
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/33
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/articles.py, backend/app/crud.py, backend/tests/api/routes/test_articles.py, frontend/src/client/**, frontend/src/routes/*
+- load_bearing: true
+- gate_level: deep
+- done_when: A pagination test with several articles sharing a timestamp across a page boundary returns each one exactly once. A cursor issued for another account, scope, filter or sort is rejected. state=unread works in every scope. Articles without a valid date sort by first-seen time, with the article ID as tie-breaker.
+- confidence: medium
+- blocked_by: #28, #30, #32
+- notes: The scope enum lists saved, tag and hidden, which arrive in #36, #42 and #45. Spec should decide whether to reject them until then.
+
+## FQ-34: RSS-07 — Open an article and load its original link
+- disposition: needs-info
+- source: https://github.com/brainfucknow/rss-reader/issues/34
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/articles.py, backend/app/feeds/sanitize.py, backend/tests/feeds/test_sanitize.py, frontend/src/client/**, frontend/src/components/Article/*
+- load_bearing: true
+- gate_level: deep
+- done_when: A sanitiser test strips <script>, <iframe>, on* attributes and javascript: URLs, and resolves relative links against the source URL. A Playwright test: opening an article marks it read, and an explicit 'mark unread' stays unread while the detail stays open.
+- confidence: medium
+- blocked_by: #33
+- question: Dependency choice, which the charter keeps for a human: which HTML sanitiser, and on which side? A backend library (nh3 or bleach) cleaning the API response, a frontend library (DOMPurify) at render time, or both.
+- notes: Marking read goes through #35's PATCH endpoint.
+
+## FQ-35: RSS-08 — Track read state and show unread counts
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/35
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/articles.py, backend/app/crud.py, backend/tests/api/routes/test_article_state.py, frontend/src/client/**, frontend/src/components/Sidebar/*
+- load_bearing: true
+- gate_level: deep
+- done_when: PATCH /articles/{id}/state is idempotent and leaves omitted fields unchanged. In tests, GET /unread-counts equals the length of the unread list for the newsfeed, each folder and each subscription. Newly ingested articles start unread. One account's changes never alter another account's state or counts.
+- confidence: medium
+- blocked_by: #28, #33
+- notes: Counts must also refresh after polling (#31) and subscription changes; spec should say how the client learns about them.
+
+## FQ-36: RSS-09 — Save articles for later
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/36
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/crud.py, backend/tests/api/routes/test_article_state.py, frontend/src/routes/*, frontend/tests/read-later.spec.ts
+- load_bearing: true
+- gate_level: deep
+- done_when: Tests: saving and unsaving are idempotent; saving leaves read state unchanged; a saved article is still returned by scope=saved after its feed is unfollowed; unsaving removes it. A Playwright test: save, reload, and the article is in Read Later.
+- confidence: high
+- blocked_by: #34, #35
+- notes: Mostly builds on #35's state endpoint and #33's scope=saved.
+
+## FQ-37: RSS-10 — Mark a section as read
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/37
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/article_actions.py, backend/app/models.py, backend/app/alembic/versions/<new>.py, backend/tests/api/routes/test_mark_read.py, frontend/src/client/**
+- load_bearing: true
+- gate_level: deep
+- done_when: Tests: an article ingested after asOf stays unread; replaying the same Idempotency-Key returns the original updatedCount even after an article was marked unread in between; reusing a key with different inputs is rejected with a 4xx; keys are scoped to the account.
+- confidence: medium
+- blocked_by: #33, #35
+- notes: Needs a stored idempotency-key table (a migration). Spec should set how long keys are kept.
+
+## FQ-38: RSS-11 — Discover feeds from a website URL
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/38
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/feed_discovery.py, backend/app/feeds/discover.py, backend/tests/feeds/test_discover.py, frontend/src/client/**
+- load_bearing: true
+- gate_level: deep
+- done_when: Fixture HTML with relative and duplicate <link rel=alternate> tags returns absolute, deduplicated candidates. A page with no feed returns an empty list. A URL that resolves to a private address is refused by the same fetch policy as #29.
+- confidence: medium
+- blocked_by: #29, #30
+- notes: Reuses #29's fetch policy and parser; it should need no new dependency if #29's choice covers HTML.
+
+## FQ-39: RSS-12 — Import subscriptions from OPML
+- disposition: needs-info
+- source: https://github.com/brainfucknow/rss-reader/issues/39
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/opml.py, backend/app/feeds/opml.py, backend/app/models.py, backend/app/alembic/versions/<new>.py, backend/tests/feeds/test_opml_import.py, frontend/src/client/**
+- load_bearing: true
+- gate_level: deep
+- done_when: Fixture import tests: nested outlines map to their top-level folder; reimporting the same file creates no duplicates and keeps existing folders; a malformed file is rejected with no writes; per-entry failures are reported as added, skipped or failed.
+- confidence: low
+- blocked_by: #30, #32, #31 (job infrastructure)
+- question: Same architecture decision as #31: the backend has no background job runner, and this endpoint returns 202 plus a job ID. Which job mechanism should it use? If imports may run inline for now, say so and spec will scope it that way.
+- notes: Parses OPML with the safe-XML choice from #29.
+
+## FQ-40: RSS-13 — Export subscriptions as OPML
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/40
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/opml.py, backend/app/feeds/opml.py, backend/tests/feeds/test_opml_export.py, frontend/src/client/**
+- load_bearing: true
+- gate_level: deep
+- done_when: Export, then import into a fresh account; the test asserts the same subscription URLs and folder membership.
+- confidence: high
+- blocked_by: #30, #32
+- notes: The round-trip check needs #39. Until then, test the export against an OPML fixture.
+
+## FQ-41: RSS-14 — Search articles within the reader's library
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/41
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/articles.py, backend/app/crud.py, backend/app/alembic/versions/<new>.py, backend/tests/api/routes/test_search.py, frontend/src/client/**
+- load_bearing: true
+- gate_level: deep
+- done_when: Search tests return matches by title and text within the feed and folder scopes, never return another account's saved items or subscriptions, return an explicit empty result, and paginate stably.
+- confidence: medium
+- blocked_by: #33, #36
+- notes: Spec should choose Postgres full-text search (a tsvector index migration) or ILIKE.
+
+## FQ-42: RSS-15 — Tag articles and browse by tag
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/42
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/tags.py, backend/app/models.py, backend/app/alembic/versions/<new>.py, backend/tests/api/routes/test_tags.py, frontend/src/client/**
+- load_bearing: true
+- gate_level: deep
+- done_when: Tests: tag create, rename and delete; PUT and DELETE of tag membership are idempotent; tagging leaves read and saved state unchanged; deleting a tag removes its assignments and keeps the articles; scope=tag lists the tagged articles.
+- confidence: high
+- blocked_by: #34, #36
+
+## FQ-43: RSS-16 — Add oldest-first sorting and keyboard navigation
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/43
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/articles.py, backend/tests/api/routes/test_articles.py, frontend/src/client/**, frontend/src/components/Article/*, frontend/tests/keyboard.spec.ts
+- load_bearing: true
+- gate_level: deep
+- done_when: A pagination test for sort=oldest has the same no-drop, no-repeat guarantees as newest. A cursor from one sort is rejected under the other. A Playwright test checks that the next, previous, read/unread and save shortcuts work, are ignored while typing in an input, and keep focus visible.
+- confidence: medium
+- blocked_by: #33, #34, #35, #36
+- notes: Spec picks the key bindings.
+
+## FQ-44: RSS-17 — Create rules for incoming articles
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/44
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/rules.py, backend/app/feeds/rules.py, backend/app/models.py, backend/app/alembic/versions/<new>.py, backend/tests/feeds/test_rules.py, frontend/src/client/**
+- load_bearing: true
+- gate_level: deep
+- done_when: Tests: preview returns matches and changes no state; an active rule applies its tag or save exactly once to a new entry, even when ingestion is retried; feed and folder scopes are respected.
+- confidence: low
+- blocked_by: #31, #36, #42
+- notes: Runs inside #31's ingestion path, so its shape follows #31's job decision.
+
+## FQ-45: RSS-18 — Hide articles that match a filter
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/45
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/filters.py, backend/app/models.py, backend/app/alembic/versions/<new>.py, backend/tests/api/routes/test_filters.py, frontend/src/client/**
+- load_bearing: true
+- gate_level: deep
+- done_when: Tests: hidden articles appear only in scope=hidden and are left out of unread lists, counts and section mark-read; disabling a filter restores only the items that filter hid, with their prior read and saved state.
+- confidence: low
+- blocked_by: #33, #35, #37, #44
+- notes: Spec should decide how an article hidden by several filters is tracked.
+
+## FQ-46: RSS-19 — Send scheduled email digests
+- disposition: needs-info
+- source: https://github.com/brainfucknow/rss-reader/issues/46
+- last_triaged: 2026-12-01
+- repro: not-attempted (feature request, nothing to reproduce)
+- files_expected: backend/app/api/routes/digests.py, backend/app/digests/*, backend/app/models.py, backend/app/alembic/versions/<new>.py, backend/app/email-templates/src/digest.mjml, backend/tests/digests/*
+- load_bearing: true
+- gate_level: deep
+- done_when: Tests: a scheduled occurrence sends at most once, even when retried; schedules respect the configured time zone, including across a DST change; a paused digest sends nothing; each item links to the original article URL when one is available.
+- confidence: low
+- blocked_by: #32, #33, #36, #31 (scheduler)
+- question: Architecture decision: scheduled sends need the scheduler or job runner from #31, which doesn't exist yet. Also confirm that digests go out over the existing SMTP settings (SMTP_* in .env), or name a different delivery service.
+- notes: Adds a new MJML email template, compiled into email-templates/build (now tracked in git).
+
