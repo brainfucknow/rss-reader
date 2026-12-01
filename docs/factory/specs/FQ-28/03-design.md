@@ -85,7 +85,9 @@ MAX_URL_LENGTH: Final = 2048
 def normalize_feed_url(raw: str) -> str:
     """Pure and deterministic, with no network access. Applies the gate 2 rules: lowercase
     the scheme and host, IDNA for the host, drop the default port and the fragment, an empty
-    path becomes '/', keep the query as-is, percent-encode non-ASCII. Rejects non-http(s)
+    path becomes '/', keep the query's content and order, percent-encode non-ASCII, and
+    upper-case the hex digits of existing percent-escapes in the path and query
+    ('%2f' -> '%2F', decided at gate 3). Rejects non-http(s)
     URLs, userinfo, a missing or invalid host, and anything over MAX_URL_LENGTH after
     normalising. Idempotent: normalize(normalize(x)) == normalize(x)."""
 ```
@@ -123,7 +125,9 @@ def get_or_create_feed(session: Session, *, url: str) -> Feed:
     RETURNING *. Raises InvalidFeedURL. Takes no lock."""
 
 def subscribe(session: Session, *, user_id: uuid.UUID, feed_id: uuid.UUID) -> tuple[Subscription, bool]:
-    """Precondition: the caller holds lock_feed(feed_id). Upserts on (user_id, feed_id)
+    """Takes lock_feed(feed_id) itself. The lock is re-entrant, so it's harmless if the
+    caller already holds it. The caller's transaction must still span the whole subscribe
+    flow (decided at gate 3). Upserts on (user_id, feed_id)
     with RETURNING *, (xmax = 0). Returns (subscription, created)."""
 
 def unsubscribe(session: Session, *, user_id: uuid.UUID, subscription_id: uuid.UUID) -> bool:
@@ -136,7 +140,7 @@ def get_subscription(session: Session, *, user_id: uuid.UUID, subscription_id: u
 
 def ingest(session: Session, *, feed_id: uuid.UUID, entries: Sequence[IngestEntry],
            only_user_id: uuid.UUID | None = None) -> list[Article]:
-    """Precondition: the caller holds lock_feed(feed_id).
+    """Takes lock_feed(feed_id) itself, which is re-entrant (decided at gate 3).
     1. De-duplicate entries by entry_key_hash, keeping the first occurrence.
     2. Read the current subscriber user_ids for feed_id, inside the lock, optionally
        filtered to only_user_id.
@@ -263,6 +267,15 @@ Estimated diff:
 
 That's **over the charter's 400-line limit**, so gate 4 has to split this into slices of
 400 lines or fewer each.
+
+## Gate 3 decisions (human, 2026-12-01)
+
+- **Decision 1:** use `xid8`. If `alembic check` is noisy, switch to `bigint`, with no new
+  spec round needed.
+- **Decision 2:** `ingest` and `subscribe` take the feed lock themselves. Added test:
+  `test_ingest_takes_lock`. While connection 1 is inside `ingest`, connection 2's
+  `lock_feed` times out.
+- **Decision 3:** upper-case percent-escapes. Added rows in `test_normalize_table`.
 
 ## The three decisions I'm least confident about
 
