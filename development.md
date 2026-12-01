@@ -134,6 +134,46 @@ One way to do it could be to add each environment variable to your CI/CD system,
 
 This repository ignores `.env` and commits `.env.example`, which holds placeholder values only. For a fresh clone, run `cp .env.example .env` and edit it. The CI workflows copy `.env.example` to `.env` before running Docker Compose or the backend.
 
+## Upgrading an existing database from Postgres 17 to 18
+
+The `db` service uses `postgres:18`. Postgres can't open a data directory created by an older major version, so a volume created on Postgres 17 stops the `db` container from starting. Fresh volumes, including those in CI, aren't affected. The old data stays in the volume until you remove it.
+
+To move an existing volume to 18, dump it with 17 and restore it into a fresh 18 volume:
+
+1. If you've already pulled 18 and `db` won't start, temporarily set `image: postgres:17` for `db` in `docker-compose.yml`, then run:
+
+   ```bash
+   docker compose up -d db
+   ```
+
+2. Dump everything, using the user from `.env`:
+
+   ```bash
+   docker compose exec -T db pg_dumpall -U "$POSTGRES_USER" > pg17-backup.sql
+   ```
+
+3. Stop the stack and remove only the database volume. Check the exact name with `docker volume ls`:
+
+   ```bash
+   docker compose down
+   docker volume rm <project>_app-db-data
+   ```
+
+4. Restore `image: postgres:18`, start `db` and wait for it to be healthy:
+
+   ```bash
+   docker compose up -d db
+   ```
+
+5. Load the dump, then start the rest of the stack:
+
+   ```bash
+   docker compose exec -T db psql -U "$POSTGRES_USER" -d postgres < pg17-backup.sql
+   docker compose up -d
+   ```
+
+Keep `pg17-backup.sql` until you've checked the data. It contains everything in the database, so don't commit it.
+
 ## Pre-commits and code linting
 
 we are using a tool called [prek](https://prek.j178.dev/) (modern alternative to [Pre-commit](https://pre-commit.com/)) for code linting and formatting.
