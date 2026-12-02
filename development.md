@@ -185,6 +185,10 @@ To move an existing volume to 18, dump it with 17 and restore it into a fresh 18
 
 Keep `pg17-backup.sql` until you've checked the data. It contains everything in the database, so don't commit it.
 
+## Frontend dependency overrides
+
+`frontend/package.json` has an `overrides` block that pins `handlebars` and `giget`. Both arrive only through `@hey-api/openapi-ts` 0.73, the API client generator, and older versions of them have known vulnerabilities. The overrides clear the audit without changing the generated client. They belong with that generator version: remove them when the generator is migrated (#63).
+
 ## Pre-commits and code linting
 
 we are using a tool called [prek](https://prek.j178.dev/) (modern alternative to [Pre-commit](https://pre-commit.com/)) for code linting and formatting.
