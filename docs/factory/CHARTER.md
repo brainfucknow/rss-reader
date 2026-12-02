@@ -150,10 +150,15 @@ valve. It exists so that a routine cannot grind through a bad assumption at volu
 STOP_IF:
   - Gates were red twice in a row on the same item
   - The fix requires touching a load-bearing path
-  - The change would exceed 400 changed lines
+  - The change would exceed 400 changed lines, not counting generated lockfiles
   - The queue item is ambiguous after one clarification attempt
   - More than 3 items are already awaiting human review
 ```
+
+Generated lockfiles are `backend/uv.lock` and `frontend/package-lock.json`. They're excluded
+because a small dependency change can rewrite thousands of their lines, and nobody reviews
+them line by line. The hand-written change, including the manifest that drives the lockfile,
+still counts.
 
 The last one is the orchestration-tax limit. The constraint on a factory is not how many
 agents can run, it is how many decisions can be pending your judgment at once. When the
