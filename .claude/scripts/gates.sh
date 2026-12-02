@@ -256,7 +256,9 @@ def applies(marker, python):
     if not m:
         raise ValueError(f"unsupported python marker {marker!r}")
     bound = version(m.group(2))
-    return OPS[m.group(1)](python[: len(bound)], bound)
+    # Zero-pad to equal length so 3.10 == 3.10.0; tuple order alone gets this wrong.
+    n = max(len(python), len(bound))
+    return OPS[m.group(1)](python + (0,) * (n - len(python)), bound + (0,) * (n - len(bound)))
 
 
 try:
