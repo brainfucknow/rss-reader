@@ -25,17 +25,19 @@ The corresponding live labels use the `factory:` prefix, for example
 ---
 
 
-## Snapshot 2026-12-01 (run 2026-12-01T183634Z-triage-none)
+## Snapshot 2026-12-02 (updated by spec run 2026-12-02T054025Z-spec-53)
 
-19 open issues, all from the RSS reader backlog (RSS-01 to RSS-19). Every issue adds a
-user-visible feature, so none is `ready-to-implement`.
+30 queued issues: the RSS reader backlog (RSS-01 to RSS-19, all user-visible features
+that need specs) plus spec slices and dependency work. **#53, the dependency audit, is the
+gate in front of every load-bearing change.** Its slices #60 and #61 are
+`ready-to-implement` now. #62 is interactive only.
 
 | Disposition | Count | Issues |
 |---|---|---|
-| `ready-to-spec` | 14 | #29, #30, #32, #33, #35, #36, #37, #38, #40, #41, #42, #43, #44, #45 |
+| `ready-to-spec` | 17 | #29, #30, #32, #33, #35, #36, #37, #38, #40, #41, #42, #43, #44, #45, #55, #56, #63 |
 | `needs-info` | 4 | #31, #34, #39, #46 |
-| `ready-to-implement` | 0 | |
-| `wait-to-implement` | 5 | #28 and its slices #48, #49, #50, #51 |
+| `ready-to-implement` | 2 | #60, #61 (FQ-53 S0, S1) |
+| `wait-to-implement` | 7 | #28 and its slices #48, #49, #50, #51; #53 and its slice #62 |
 
 **Suggested order.** #28 has been specced (all four gates approved 2026-12-01) and split into slices #48 to #51. #48 (S0, the migration) is implemented interactively with a human. In parallel,
 answer the question on #31 (background job runner), which is on the critical path and also
@@ -64,15 +66,17 @@ that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
 ## FQ-48: FQ-28 S0: Feed, subscription and article schema, with a tracer path
 - disposition: wait-to-implement
 - source: https://github.com/brainfucknow/rss-reader/issues/48
-- last_triaged: 2026-12-01
-- repro: not-attempted (spec slice)
+- last_triaged: 2026-12-02
+- repro: not-attempted (dependency or spec item)
 - files_expected: backend/app/models.py, backend/app/alembic/versions/<rev>_add_feed_subscription_article.py, backend/app/feeds/__init__.py, backend/app/feeds/pgtypes.py, backend/app/feeds/store.py, backend/scripts/check-migrations.sh, backend/tests/feeds/__init__.py, backend/tests/feeds/test_schema.py, backend/tests/feeds/test_store.py, backend/tests/utils/feeds.py
 - load_bearing: true
 - gate_level: deep
 - done_when: bash backend/scripts/check-migrations.sh exits 0, and the PR body shows the upgrade, downgrade, upgrade round trip and `alembic check` reporting no new operations. test_schema.py passes (server defaults, feed-delete RESTRICT, bulk user delete cascading, (id, user_id) unique constraints). test_tracer_subscribe_ingest_read passes. The existing 55 backend tests pass unchanged. gates.sh deep is GREEN.
 - confidence: medium
-- blocked_by: interactive implementation with the human (charter: load-bearing alembic/** may not be modified unattended)
-- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-28/docs/factory/specs/FQ-28/04-slices.md
+- blocked_by: #53 (deep audit gate RED on pre-existing dependency vulnerabilities; human chose to fix the dependencies first)
+- human_overrides: 2026-12-01: the 531-line diff (charter limit 400) is accepted by the human; the schema ships as one migration.
+- progress: implemented on branch claude/fq-48 (e117482); every done_when check passes except deep gates (audit). Resume with gates and the verifier once #53 merges.
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-28/docs/factory/specs/FQ-28
 - notes: The whole schema ships here as one migration. store.py is a stand-in: normalisation is strip() only, lock_feed is a no-op, no in-batch de-duplication. Settle the xid8 question first, and fall back to bigint if `alembic check` is noisy. Record which one in the PR.
 
 ## FQ-49: FQ-28 S1: Normalise feed URLs
@@ -116,6 +120,106 @@ that: #30 → #32 → #33 → #34 and #35 → #36, then the P1 and P2 items.
 - blocked_by: #50 (S2)
 - spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-28/docs/factory/specs/FQ-28/04-slices.md
 - notes: Use lock_timeout in two-connection tests, never sleeps. subscribe, ingest and unsubscribe take lock_feed themselves; it is re-entrant (gate 3).
+
+## FQ-53: Fix dependency vulnerabilities so the deep audit gate passes
+- disposition: wait-to-implement
+- source: https://github.com/brainfucknow/rss-reader/issues/53
+- last_triaged: 2026-12-02
+- repro: not-attempted (dependency or spec item)
+- files_expected: see the slice issues
+- load_bearing: true
+- gate_level: deep
+- done_when: Slices #60 (S0), #61 (S1) and #62 (S2) are merged; the human has landed Part C (checklist comment below); `gates.sh deep` shows audit PASS, with the dnspython exceptions printed with their expiry.
+- confidence: medium
+- blocked_by: #60, #61, #62, and Part C (the human's change to the protected gate files)
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-53/docs/factory/specs/FQ-53 (all four gates approved 2026-12-02)
+- notes: Umbrella issue. Key decisions: fastapi[standard-no-fastapi-cloud-cli] keeps sentry-sdk 1.x; backend tests are pinned to Python 3.10 until #56; npm overrides instead of a generator upgrade (#63); a dated, at most 90-day exception for dnspython only. Today's deep audit checks Python 3.12 and gives a false green; Part C makes it honest.
+
+## FQ-60: FQ-53 S0: Run backend tests on Python 3.10, matching production
+- disposition: ready-to-implement
+- source: https://github.com/brainfucknow/rss-reader/issues/60
+- last_triaged: 2026-12-02
+- repro: not-attempted (dependency or spec item)
+- files_expected: backend/.python-version, development.md
+- load_bearing: false
+- gate_level: full
+- done_when: `cd backend && uv run python --version` reports 3.10; `uv run pytest tests/` gives 55 passed on 3.10 with no test file modified; this PR's CI test-backend log shows `Using Python 3.10`; gates.sh full is GREEN.
+- confidence: high
+- blocked_by: none
+- mode: unattended OK
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-53/docs/factory/specs/FQ-53
+- notes: backend/.python-version is 3.12 today, so tests, gates and CI run 3.12 while the production image runs 3.10. The pin reverts with #56.
+
+## FQ-61: FQ-53 S1: Clear the frontend dependency audit
+- disposition: ready-to-implement
+- source: https://github.com/brainfucknow/rss-reader/issues/61
+- last_triaged: 2026-12-02
+- repro: not-attempted (dependency or spec item)
+- files_expected: frontend/package.json, frontend/package-lock.json, development.md
+- load_bearing: false
+- gate_level: full
+- done_when: `npm audit --audit-level=high` exits 0, and the PR quotes the before output (26 findings) and the after output; `npm run generate-client` on the unchanged backend leaves frontend/src/client byte-identical (`git diff --exit-code frontend/src/client`); `npm run build` succeeds; Playwright CI passes; gates.sh full is GREEN.
+- confidence: high
+- blocked_by: none
+- mode: unattended OK
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-53/docs/factory/specs/FQ-53
+- notes: axios 1.21.1 and form-data 4.0.6 (exact pins); package.json overrides: handlebars 4.7.10, giget ^2.0.0; npm audit fix, never --force. No generator change. Add a development.md note tying the overrides to openapi-ts 0.73. Lockfile lines don't count toward the 400-line limit (FQ-53 gate 2, decision 3).
+
+## FQ-62: FQ-53 S2: Upgrade FastAPI and the flagged backend packages; regenerate the client
+- disposition: wait-to-implement
+- source: https://github.com/brainfucknow/rss-reader/issues/62
+- last_triaged: 2026-12-02
+- repro: not-attempted (dependency or spec item)
+- files_expected: backend/pyproject.toml, backend/uv.lock, frontend/src/client/schemas.gen.ts, frontend/src/client/types.gen.ts
+- load_bearing: true
+- gate_level: deep
+- done_when: `uv export ... | uvx --python 3.10 pip-audit ...` lists only the two dnspython IDs, and the same with --python 3.12 reports no known vulnerabilities (the PR quotes before and after); the 55 existing tests pass on 3.10, with test edits only within the gate 3 pre-approval (pytest 9 / httpx2 API changes, no assertion changes); `uv run mypy app` is clean; `git diff --stat frontend/src/client` shows only schemas.gen.ts and types.gen.ts, with exactly the gate 2 fact 6 changes; Playwright CI passes; gates.sh deep is GREEN.
+- confidence: medium
+- blocked_by: #60 (S0) and #61 (S1); interactive implementation only (it touches load-bearing frontend/src/client, and the approved pytest 9 test edits can't be made by an unattended run)
+- mode: interactive only
+- spec: https://github.com/brainfucknow/rss-reader/tree/factory/spec-fq-53/docs/factory/specs/FQ-53
+- notes: Use fastapi[standard-no-fastapi-cloud-cli]>=0.162.0 and keep sentry-sdk<2; pytest <10. Lock with the targeted uv lock -P command in 03-design.md. With gates.sh unchanged, the deep audit only checks 3.12, so it passes here without being honest; the PR must say so. Any other client change is a stop signal.
+
+## FQ-63: Migrate the API client generator (@hey-api/openapi-ts 0.73 to current) and drop the npm overrides
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/63
+- last_triaged: 2026-12-02
+- repro: not-attempted (dependency or spec item)
+- files_expected: frontend/package.json, frontend/package-lock.json, frontend/openapi-ts.config.ts, frontend/src/client/**, frontend/src/** call sites, development.md
+- load_bearing: true
+- gate_level: deep
+- done_when: @hey-api/openapi-ts is current with no npm overrides; npm audit has no findings for it; API calls behave the same (Playwright passes unchanged); gates.sh deep is GREEN.
+- confidence: low
+- blocked_by: #61 (S1 introduces the overrides this item removes)
+- notes: Needs a spec. It regenerates load-bearing frontend/src/client, probably changes the client style (legacy/axios and class services), and involves a dependency choice. From FQ-53 Part D.
+
+## FQ-55: Replace passlib with pwdlib (Argon2, verifying existing bcrypt hashes) to unblock bcrypt 5
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/55
+- last_triaged: 2026-12-02
+- repro: not-attempted (dependency or spec item)
+- files_expected: backend/app/core/security.py, backend/app/crud.py, backend/app/api/routes/login.py (if the re-hash needs it), backend/pyproject.toml, backend/uv.lock, backend/tests/core/test_security.py (new)
+- load_bearing: true
+- gate_level: deep
+- done_when: A test with fixture passlib/bcrypt hashes verifies and logs in with the new code, and the stored hash becomes $argon2...; new users get Argon2 hashes; behaviour for passwords over 72 bytes is deliberate and tested; passlib and types-passlib are removed, and bcrypt is unpinned and on 5.x; the existing login and user tests pass unchanged; gates.sh deep is GREEN.
+- confidence: medium
+- blocked_by: #54 (repair PR; pins bcrypt to 4.3.0, which this item lifts); #53 (deep audit gate is RED until dependencies are fixed)
+- decisions: Human, 2026-12-01: use pwdlib, with Argon2 for new hashes and bcrypt to verify existing ones (pwdlib[argon2,bcrypt]).
+- notes: Needs a spec. It touches core/security.py (LOAD_BEARING) and adds a dependency. Spec decides: how verify returns an updated hash for re-hash on login, and the policy for passwords over 72 bytes.
+
+## FQ-56: Upgrade the backend from Python 3.10 (end of life)
+- disposition: ready-to-spec
+- source: https://github.com/brainfucknow/rss-reader/issues/56
+- last_triaged: 2026-12-02
+- repro: not-attempted (dependency or spec item)
+- files_expected: backend/Dockerfile, backend/pyproject.toml, backend/uv.lock, .github/workflows/test-backend.yml, .github/workflows/playwright.yml, .github/workflows/generate-client.yml
+- load_bearing: true
+- gate_level: deep
+- done_when: The backend image builds on the chosen version; gates.sh full is GREEN; CI test-backend, test-docker-compose and Playwright pass; no Python 3.10 pin is left in backend/Dockerfile, backend/pyproject.toml (requires-python, ruff target-version) or .github/workflows.
+- confidence: medium
+- blocked_by: #54 (repair PR reverts the image to 3.10); #53 (deep audit gate; also re-locks uv.lock, so sequence them)
+- decisions: Human, 2026-12-01: the target version is decided in spec. Check wheel availability for every compiled dependency, starting with psycopg-binary.
+- notes: Python 3.10 reached end of life in October 2026. Touches .github/workflows/** (LOAD_BEARING). The uv.lock churn will exceed 400 lines; the charter doesn't say whether lockfiles count toward that limit.
 
 ## FQ-29: RSS-02 — Fetch and parse public RSS and Atom feeds
 - disposition: ready-to-spec
