@@ -26,6 +26,42 @@ evidence. "It seemed fine" is not.>
 
 ---
 
+### 2026-12-02 - Generated lockfiles don't count toward the 400-line limit
+
+**Change:** The `STOP_IF` line limit used to be "400 changed lines". It's now "400 changed
+lines, not counting generated lockfiles" (`backend/uv.lock`, `frontend/package-lock.json`).
+
+**Evidence:** In FQ-53, a targeted dependency fix changed about 870 lines of `uv.lock` and
+about 4,000 lines of `package-lock.json`. The hand-written diffs were 19 lines and a few
+dozen. The human ruled the lockfiles out in that spec (gate 2, decision 3). #61 and #62
+shipped under the ruling with gates GREEN and Playwright passing.
+
+**Risk accepted:** A lockfile can hide an unintended package change that no line count
+would flag. The `audit` gate and the PR's description of notable package changes are the
+check instead.
+
+**Revisit if:** A lockfile change causes a regression that review missed.
+
+---
+
+### 2026-12-02 - Dependency audit runs on the production Python, with dated exceptions
+
+**Change:** The `audit` gate used to run pip-audit under uvx's default interpreter. It now
+uses `backend/.python-version`, and it honours `.factory/audit-exceptions.toml`. Every
+exception there is dated, at most 90 days long, and validated, and an invalid file makes a
+deep run MISCONFIGURED.
+
+**Evidence:** In FQ-53 the gate audited Python 3.12 while production ran 3.10. Because
+`uv.lock` forks on python_version, two dnspython CVEs on 3.10 passed unseen. Their fix
+needs Python 3.11+, so they're excepted until #56.
+
+**Risk accepted:** An excepted advisory ships for up to 90 days. Renewing an exception
+needs a human edit to a protected file.
+
+**Revisit if:** Exceptions get renewed routinely instead of fixed.
+
+---
+
 ## Seed entries
 
 ### 2026-08-16 - Merge is never automated, on any tier
