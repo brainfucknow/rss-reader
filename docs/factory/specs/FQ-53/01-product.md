@@ -60,6 +60,16 @@ Should this exist? **Yes.** It's the gate in front of every sensitive change in 
 backlog. Not doing it means turning off the safety check, which is the alternative in
 question 1.
 
+## Decisions (human, 2026-12-01)
+
+1. **Policy: dated exceptions.** When a published flaw has no fix, or the fix would change
+   what readers see, a named and written-down exception with an expiry date and a review
+   is allowed. Everything else still blocks the strict check. Changing the factory's rules
+   to allow this is the human's change to make. This item proposes the mechanism and
+   doesn't edit protected policy itself.
+2. **Developer-only tools may take major-version jumps in this item**, as long as every
+   existing check still passes.
+
 ## Questions for you (product and policy, not technical)
 
 1. **When a published flaw has no fix yet, or the fix would change what readers see, what
