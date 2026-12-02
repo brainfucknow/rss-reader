@@ -2,8 +2,8 @@
 item: FQ-53
 source: https://github.com/brainfucknow/rss-reader/issues/53
 gate_1_product: approved 2026-12-01
-gate_2_architecture: pending (revision 2, after the critic opposed revision 1)
-gate_3_design: not-started
+gate_2_architecture: approved 2026-12-02 (revision 2)
+gate_3_design: pending
 gate_4_slices: not-started
 slices_completed: 0 / ?
 open_questions: []
