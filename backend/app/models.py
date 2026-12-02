@@ -1,7 +1,22 @@
 import uuid
+from datetime import datetime
 
 from pydantic import EmailStr
+from sqlalchemy import (
+    CHAR,
+    Boolean,
+    Column,
+    DateTime,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+    text,
+)
 from sqlmodel import Field, Relationship, SQLModel
+
+from app.feeds.pgtypes import Xid8
 
 
 # Shared properties
@@ -90,6 +105,82 @@ class ItemPublic(ItemBase):
 class ItemsPublic(SQLModel):
     data: list[ItemPublic]
     count: int
+
+
+# Feeds are shared; subscriptions and articles belong to one account.
+# No Relationship lists on User: routes/users.py deletes users through the ORM, and
+# the database ON DELETE CASCADE does the work without loading rows.
+class Feed(SQLModel, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    url: str = Field(sa_column=Column(String(2048), nullable=False, unique=True))
+    title: str | None = Field(default=None, sa_column=Column(String(512)))
+    site_url: str | None = Field(default=None, sa_column=Column(String(2048)))
+    created_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(
+            DateTime(timezone=True), nullable=False, server_default=func.now()
+        ),
+    )
+
+
+class Subscription(SQLModel, table=True):
+    __table_args__ = (
+        UniqueConstraint("user_id", "feed_id"),
+        UniqueConstraint("id", "user_id"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="user.id", ondelete="CASCADE")
+    feed_id: uuid.UUID = Field(foreign_key="feed.id", ondelete="RESTRICT")
+    created_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(
+            DateTime(timezone=True), nullable=False, server_default=func.now()
+        ),
+    )
+
+
+class Article(SQLModel, table=True):
+    __table_args__ = (
+        UniqueConstraint("user_id", "feed_id", "entry_key_hash"),
+        UniqueConstraint("id", "user_id"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="user.id", ondelete="CASCADE")
+    feed_id: uuid.UUID = Field(foreign_key="feed.id", ondelete="RESTRICT")
+    entry_key: str = Field(sa_column=Column(Text, nullable=False))
+    entry_key_hash: str = Field(sa_column=Column(CHAR(64), nullable=False))
+    title: str | None = Field(default=None, sa_column=Column(Text))
+    url: str | None = Field(default=None, sa_column=Column(String(2048)))
+    author: str | None = Field(default=None, sa_column=Column(String(512)))
+    summary: str | None = Field(default=None, sa_column=Column(Text))
+    content: str | None = Field(default=None, sa_column=Column(Text))
+    published_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True))
+    )
+    # Set by the database: when this reader received the entry, and the inserting
+    # transaction (a commit-ordered cutoff for mark-section-read, #37).
+    first_seen_at: datetime | None = Field(
+        default=None,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=text("clock_timestamp()"),
+        ),
+    )
+    ingest_xid: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Xid8(), nullable=False, server_default=text("pg_current_xact_id()")
+        ),
+    )
+    read: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=false())
+    )
+    saved: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=false())
+    )
 
 
 # Generic message
