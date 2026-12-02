@@ -92,8 +92,10 @@ The behaviour `gates.sh` needs, as a contract, not an implementation:
 
 1. **Pick the interpreter.** Audit with `uvx --python "$(cat backend/.python-version)" pip-audit`
    instead of the default interpreter.
-2. **Validate each entry.** Every field is present, `expires` is in the future, and
-   `expires - added` is 90 days or less. Otherwise the gate is **MISCONFIGURED**.
+2. **Validate each entry.** Every field is present, `added` is today or earlier, `expires`
+   is in the future, and `expires - added` is 90 days or less. Together these bound every
+   exception to at most 90 days from today. A future `added` date would otherwise let an
+   entry run for years. Any failure makes the gate **MISCONFIGURED**.
 3. **Apply entries.** Entries whose `python` marker matches the audited interpreter are
    passed as `--ignore-vuln <id>`.
 4. **Report.** Print each ignored ID with its expiry, so the `audit` line shows what was
