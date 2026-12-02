@@ -187,9 +187,9 @@ current) is load-bearing and needs its own spec. Nothing in this item depends on
 | 10 | Lockfile size | Question 3 |
 | 11 | pip-audit coverage is one interpreter only | Stated |
 
-## Questions for the human at this gate
+## Gate 2 decisions (human, 2026-12-02)
 
-1. **Part B2:** approve regenerating `frontend/src/client` (LOAD_BEARING) for the additive schema changes in fact 6?
-2. **FastAPI 0.16x new runtime packages** and default-on in-process OpenTelemetry (fact 8): accept them, or turn telemetry off in the app? Turning it off would be a small change in `app/main.py`.
-3. **Lockfiles and the 400-line limit:** do generated lockfiles count?
-4. **Part A0:** pin `backend/.python-version` to 3.10 so tests run what production runs, until #56?
+1. **Part B2 is approved.** Regenerate `frontend/src/client` for exactly the fact 6 changes (`schemas.gen.ts`, `types.gen.ts`). Any other generated change is a stop signal.
+2. **The FastAPI 0.16x runtime packages and default-on in-process OpenTelemetry are accepted as they are.** Nothing is exported unless configured. The overhead is unmeasured and accepted.
+3. **Generated lockfiles don't count toward the 400-line limit.** That's a charter clarification. `CHARTER.md` is protected, so the human writes it in. Until then this spec records the ruling for FQ-53.
+4. **Part A0 is approved.** Pin `backend/.python-version` to 3.10 until #56.
