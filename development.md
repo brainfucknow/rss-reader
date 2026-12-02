@@ -80,6 +80,8 @@ cd backend
 fastapi dev app/main.py
 ```
 
+`backend/.python-version` pins Python 3.10, the same version the production image (`backend/Dockerfile`) runs. So `uv` runs local development, tests, the factory gates and CI on the Python version that ships. Moving to a newer Python (#56) changes `.python-version` and the Dockerfile together.
+
 ## Docker Compose in `localhost.tiangolo.com`
 
 When you start the Docker Compose stack, it uses `localhost` by default, with different ports for each service (backend, frontend, adminer, etc).
