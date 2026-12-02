@@ -80,6 +80,8 @@ cd backend
 fastapi dev app/main.py
 ```
 
+`backend/.python-version` pins Python 3.10, the same version the production image (`backend/Dockerfile`) runs. So `uv` runs local development, tests, the factory gates and CI on the Python version that ships. Moving to a newer Python (#56) changes `.python-version` and the Dockerfile together.
+
 ## Docker Compose in `localhost.tiangolo.com`
 
 When you start the Docker Compose stack, it uses `localhost` by default, with different ports for each service (backend, frontend, adminer, etc).
@@ -133,6 +135,59 @@ Depending on your workflow, you could want to exclude it from Git, for example i
 One way to do it could be to add each environment variable to your CI/CD system, and updating the `docker-compose.yml` file to read that specific env var instead of reading the `.env` file.
 
 This repository ignores `.env` and commits `.env.example`, which holds placeholder values only. For a fresh clone, run `cp .env.example .env` and edit it. The CI workflows copy `.env.example` to `.env` before running Docker Compose or the backend.
+
+## Upgrading an existing database from Postgres 17 to 18
+
+The `db` service uses `postgres:18`. Postgres can't open a data directory created by an older major version, so a volume created on Postgres 17 stops the `db` container from starting. Fresh volumes, including those in CI, aren't affected. The old data stays in the volume until you remove it.
+
+To move an existing volume to 18, dump it with 17 and restore it into a fresh 18 volume:
+
+1. If you've already pulled 18 and `db` won't start, temporarily set `image: postgres:17` for `db` in `docker-compose.yml`, then run:
+
+   ```bash
+   docker compose up -d db
+   ```
+
+2. Dump everything. The single quotes make `$POSTGRES_USER` expand inside the container, where it's set from `.env`. Your own shell usually doesn't have it:
+
+   ```bash
+   docker compose exec -T db sh -c 'pg_dumpall -U "$POSTGRES_USER"' > pg17-backup.sql
+   ```
+
+3. **Check the dump before deleting anything.** It must be non-empty and contain your tables:
+
+   ```bash
+   ls -lh pg17-backup.sql
+   grep -c '^CREATE TABLE' pg17-backup.sql
+   ```
+
+   If the file is empty or the count is 0, stop. The dump failed, and the volume is still your only copy.
+
+4. Stop the stack and remove only the database volume. Check the exact name with `docker volume ls`:
+
+   ```bash
+   docker compose down
+   docker volume rm <project>_app-db-data
+   ```
+
+5. Restore `image: postgres:18`, start `db` and wait for it to be healthy:
+
+   ```bash
+   docker compose up -d db
+   ```
+
+6. Load the dump, then start the rest of the stack. Errors saying that the `postgres` role or the database already exists are expected and harmless:
+
+   ```bash
+   docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres' < pg17-backup.sql
+   docker compose up -d
+   ```
+
+Keep `pg17-backup.sql` until you've checked the data. It contains everything in the database, so don't commit it.
+
+## Frontend dependency overrides
+
+`frontend/package.json` has an `overrides` block that pins `handlebars` and `giget`. Both arrive only through `@hey-api/openapi-ts` 0.73, the API client generator, and older versions of them have known vulnerabilities. The overrides clear the audit without changing the generated client. They belong with that generator version: remove them when the generator is migrated (#63).
 
 ## Pre-commits and code linting
 

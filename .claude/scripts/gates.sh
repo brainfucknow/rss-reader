@@ -220,11 +220,111 @@ gate_architecture() {
   return $rc
 }
 
+# The backend audit runs under the Python production runs (backend/.python-version), not
+# whatever uvx picks: the lock forks on python_version, so another interpreter audits
+# different packages.
+#
+# .factory/audit-exceptions.toml (protected) holds dated exceptions, one [[exception]]
+# table each, with fields id, package, python, reason, owner, added, expires. An entry is
+# valid only if every field is set, added is not in the future, expires is in the future,
+# and expires - added is at most 90 days. Any invalid entry skips the audit, which makes a
+# deep run MISCONFIGURED. Valid entries whose python marker (e.g. "<3.11") matches the
+# audited Python become --ignore-vuln.
+AUDIT_EXCEPTIONS=.factory/audit-exceptions.toml
+AUDIT_PY=""
+AUDIT_APPLY=""
+AUDIT_WHY=""
+
+# Prints "<id> <expires>" for each valid entry that applies to $AUDIT_PY; fails on any
+# invalid entry. tomllib needs Python 3.11+, so this runs outside the backend venv.
+audit_exceptions() {
+  [ -f "$AUDIT_EXCEPTIONS" ] || return 0
+  uv run --quiet --no-project --python '>=3.11' python - "$AUDIT_EXCEPTIONS" "$AUDIT_PY" <<'PY'
+import datetime, re, sys, tomllib
+
+path, audited = sys.argv[1], sys.argv[2]
+FIELDS = ("id", "package", "python", "reason", "owner", "added", "expires")
+OPS = {"<": tuple.__lt__, "<=": tuple.__le__, ">": tuple.__gt__, ">=": tuple.__ge__, "==": tuple.__eq__}
+
+
+def version(text):
+    return tuple(int(part) for part in text.split("."))
+
+
+def applies(marker, python):
+    m = re.fullmatch(r"\s*(<=|>=|==|<|>)\s*(\d+(?:\.\d+)*)\s*", marker)
+    if not m:
+        raise ValueError(f"unsupported python marker {marker!r}")
+    bound = version(m.group(2))
+    # Zero-pad to equal length so 3.10 == 3.10.0; tuple order alone gets this wrong.
+    n = max(len(python), len(bound))
+    return OPS[m.group(1)](python + (0,) * (n - len(python)), bound + (0,) * (n - len(bound)))
+
+
+try:
+    with open(path, "rb") as f:
+        entries = tomllib.load(f).get("exception", [])
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    python = version(audited)
+    for e in entries:
+        name = e.get("id", "?")
+        missing = [k for k in FIELDS if not str(e.get(k, "")).strip()]
+        if missing:
+            raise ValueError(f"{name}: missing {', '.join(missing)}")
+        added = datetime.date.fromisoformat(str(e["added"]))
+        expires = datetime.date.fromisoformat(str(e["expires"]))
+        if added > today:
+            raise ValueError(f"{name}: added {added} is in the future")
+        if expires <= today:
+            raise ValueError(f"{name}: expired on {expires}")
+        if (expires - added).days > 90:
+            raise ValueError(f"{name}: expires more than 90 days after added")
+        if applies(str(e["python"]), python):
+            print(e["id"], expires)
+except (OSError, ValueError, tomllib.TOMLDecodeError) as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+audit_prepare() {
+  local err
+  AUDIT_PY="$(tr -d '[:space:]' < backend/.python-version 2>/dev/null)"
+  [ -n "$AUDIT_PY" ] || { AUDIT_WHY="backend/.python-version is missing or empty"; return 1; }
+  err="$(mktemp)"
+  if ! AUDIT_APPLY="$(audit_exceptions 2>"$err")"; then
+    AUDIT_WHY="invalid $AUDIT_EXCEPTIONS: $(tr '\n' ' ' < "$err")"
+    rm -f "$err"; return 1
+  fi
+  rm -f "$err"
+}
+
 gate_audit() {
-  local rc=0
-  step "backend: pip-audit on uv.lock"
-  (cd backend && uv export --quiet --format requirements-txt --no-emit-project --no-hashes \
-     | uvx --quiet pip-audit --requirement /dev/stdin --no-deps --disable-pip --progress-spinner off) || rc=1
+  local rc=0 req id expires unfiltered
+  local ignore=()
+  local pip_audit=(uvx --quiet --python "$AUDIT_PY" pip-audit --no-deps --disable-pip --progress-spinner off)
+  step "backend: pip-audit on uv.lock (Python $AUDIT_PY)"
+  req="$(mktemp)"
+  (cd backend && uv export --quiet --format requirements-txt --no-emit-project --no-hashes) > "$req" \
+    || { rm -f "$req"; return 1; }
+  while read -r id expires; do
+    [ -n "$id" ] || continue
+    ignore+=(--ignore-vuln "$id")
+    echo "ignoring $id until $expires ($AUDIT_EXCEPTIONS)"
+  done <<< "$AUDIT_APPLY"
+  if [ ${#ignore[@]} -gt 0 ]; then
+    # Warn-only: an exception for an advisory that no longer appears should be deleted.
+    unfiltered="$("${pip_audit[@]}" --requirement "$req" --format json 2>/dev/null)"
+    if [[ "$unfiltered" == *'"dependencies"'* ]]; then
+      while read -r id expires; do
+        [ -n "$id" ] || continue
+        [[ "$unfiltered" == *"\"$id\""* ]] \
+          || echo "warning: $id no longer appears in the audit; delete it from $AUDIT_EXCEPTIONS"
+      done <<< "$AUDIT_APPLY"
+    fi
+  fi
+  "${pip_audit[@]}" --requirement "$req" ${ignore[@]+"${ignore[@]}"} || rc=1
+  rm -f "$req"
   step "frontend: npm audit (high and above)"
   (cd frontend && npm audit --audit-level=high) || rc=1
   return $rc
@@ -250,7 +350,9 @@ if at_level full deep; then
 fi
 
 if at_level deep; then
-  if both_ok; then run audit gate_audit; else skip audit "$(both_why)"; fi
+  if ! both_ok; then skip audit "$(both_why)"
+  elif ! audit_prepare; then skip audit "$AUDIT_WHY"
+  else run audit gate_audit; fi
   skip mutation "no mutation tool configured (add mutmut or stryker before requiring it)"
 fi
 

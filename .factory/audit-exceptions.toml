@@ -1,0 +1,26 @@
+# Dated exceptions for the backend dependency audit (gates.sh deep, `audit` gate).
+#
+# One [[exception]] table per advisory. Every field is required. `added` must not be in
+# the future, `expires` must be in the future, and `expires` is at most 90 days after
+# `added`. An invalid entry makes a deep run MISCONFIGURED; an expired one must be renewed
+# by a human or removed. `python` limits the entry to matching audited interpreters.
+#
+# This file is protected factory policy (.factory/**). Agents never edit it on their own.
+
+[[exception]]
+id      = "CVE-2026-114605"
+package = "dnspython"
+python  = "<3.11"
+reason  = "Fixed in dnspython 2.9.0, which requires Python >=3.11. The backend runs Python 3.10 until #56."
+owner   = "brainfucknow"
+added   = "2026-12-02"
+expires = "2027-03-01"
+
+[[exception]]
+id      = "CVE-2026-128089"
+package = "dnspython"
+python  = "<3.11"
+reason  = "Fixed in dnspython 2.9.2, which requires Python >=3.11. The backend runs Python 3.10 until #56."
+owner   = "brainfucknow"
+added   = "2026-12-02"
+expires = "2027-03-01"
