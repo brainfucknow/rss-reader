@@ -128,6 +128,15 @@ from before and after.
 | `gates.sh full` GREEN per slice; Playwright CI passes | Gates and e2e |
 | **#53 acceptance:** `gates.sh deep` with `audit` PASS, after the human lands Part C | Oracle 3 and 4. This is the product's success row |
 
+## Gate 3 decisions (human, 2026-12-02)
+
+- **pytest 9 and httpx2: minimal test edits are pre-approved.** They're limited to pytest 9
+  and httpx2 API changes, with **no assertion changes**, and the PR stays draft for a human
+  read.
+- The contract forbids unattended runs from modifying existing test files, and this
+  approval can't override that. So the slice that may need such edits (the backend upgrade)
+  is **interactive only**.
+
 ## The three decisions I'm least confident about
 
 1. **pytest 9 and httpx2 under the existing tests.**
